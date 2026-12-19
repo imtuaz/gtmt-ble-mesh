@@ -24,6 +24,26 @@ DHT22 (1-wire)┴► SENSOR ──BLE adv, AES-CCM──► CLIENT ──BLE Mes
 
 ![Dashboard while a hand covers the sensors](docs/img/dashboard.png)
 
+## In pictures
+
+| Sensor node connected to the PC | HTU21 (blue) and DHT22 (white) |
+|---|---|
+| ![Laptop with dashboard, board and sensors](docs/img/system.jpg) | ![The two sensors on a breadboard](docs/img/sensors.jpg) |
+
+| LCD: both sensors, sampling and advertising period | PC app: live mesh statistics |
+|---|---|
+| ![Board LCD](docs/img/lcd.jpg) | ![Mesh statistics in the PC app](docs/img/mesh_stats.png) |
+
+<img src="docs/img/ble_raw.jpg" alt="Plain advertisement in Simplicity Connect" width="380">
+
+The unencrypted advertisement of `sensor_basic`, seen in the vendor's Simplicity Connect app. Values are little-endian × 100:
+
+| `01` | `FD` | `CC09` | `D20F` | `BA09` | `271A` | `03` |
+|---|---|---|---|---|---|---|
+| version | sequence | HTU21 25.08 °C | 40.50 %RH | DHT22 24.90 °C | 66.95 %RH | both sensors valid |
+
+`sensor_adv` sends the same data encrypted, so a scanner without the key sees only ciphertext.
+
 ## Measured results
 
 Three boards side by side, a few minutes per run, 4 December 2026:
