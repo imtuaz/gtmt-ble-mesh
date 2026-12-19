@@ -1,0 +1,26 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  pc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (compression + crypto)
+        shell: cmd
+        working-directory: tests
+        run: .\run_tests.bat
+      - name: Build PC app
+        shell: cmd
+        working-directory: pc_app
+        run: .\build.bat
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - working-directory: mobile_app
+        run: |
+          cp lib/gtmt_keys.example.dart lib/gtmt_keys.dart
+          flutter pub get
+          flutter test

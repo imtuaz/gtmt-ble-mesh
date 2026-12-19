@@ -1,0 +1,5 @@
+// gtmt_keys.example.dart - KHOA DEMO CONG KHAI. Copy thanh gtmt_keys.dart roi thay bang
+// GTMT_KEY_L1 cua ban (firmware/common/secrets.h). gtmt_keys.dart da nam trong .gitignore.
+const List<int> kKeyL1 = [
+  0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+];

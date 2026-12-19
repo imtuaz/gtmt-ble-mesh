@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTMT Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f4f4f2;
+    --surface-1: #fcfcfb;
+    --border: #e3e2de;
+    --grid: #ecebe8;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #7a7974;
+    --series-1: #2a78d6;   /* Si7021 */
+    --series-2: #eb6834;   /* DHT22  */
+    --accent: #2a78d6;
+    --good: #0ca30c;
+    --critical: #d03b3b;
+    --warn-bg: #fff4d6;
+    --warn-text: #6b4a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-0: #121211;
+      --surface-1: #1a1a19;
+      --border: #2e2e2c;
+      --grid: #262624;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #8f8e88;
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --accent: #3987e5;
+      --warn-bg: #3a2f10;
+      --warn-text: #f5d58a;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --border: #2e2e2c;
+    --grid: #262624;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e88;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --accent: #3987e5;
+    --warn-bg: #3a2f10;
+    --warn-text: #f5d58a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface-1);
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--text-secondary); font-size: 13px; }
+  header .spacer { flex: 1; }
+  .status { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+  .dot.ok { background: var(--good); }
+  .dot.err { background: var(--critical); }
+  main { padding: 16px 20px 40px; max-width: 1280px; margin: 0 auto; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+  }
+  button, select, input {
+    font: inherit; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  label { font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+
+  #login { max-width: 460px; margin: 40px auto; }
+  #login h2 { margin: 0 0 4px; font-size: 16px; }
+  #login p { margin: 0 0 14px; color: var(--text-secondary); font-size: 13px; }
+  #login .field { margin-bottom: 10px; }
+  #login input { width: 100%; }
+  #login .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .err-msg { color: var(--critical); font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 6px 11px; background: var(--surface-1); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .custom-range { display: none; gap: 8px; }
+  .custom-range.show { display: flex; }
+
+  .banner {
+    background: var(--warn-bg); color: var(--warn-text); border-radius: 8px; padding: 8px 12px;
+    font-size: 13px; margin-bottom: 14px; display: none;
+  }
+  .banner.show { display: block; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary);
+            display: flex; align-items: center; gap: 6px; }
+  .kpi .swatch { width: 10px; height: 10px; border-radius: 3px; }
+  .kpi .big { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .kpi .big small { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-left: 2px; }
+  .kpi .rows { margin-top: 6px; font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .kpi .rows div { display: flex; justify-content: space-between; }
+
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px; margin-bottom: 14px; }
+  .chart-card, .kpi { min-width: 0; }
+  .chart-card h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+  .chart-card .desc { margin: 0 0 8px; font-size: 12.5px; color: var(--text-muted); }
+  .chart-box { position: relative; height: 260px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  .tbl-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; }
+  .tag .swatch { width: 8px; height: 8px; border-radius: 2px; }
+  .st-ok { color: var(--good); }
+  .st-err { color: var(--critical); }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .section-head h2 { margin: 0; font-size: 14px; }
+  .hidden { display: none !important; }
+  @media (max-width: 520px) {
+    header, main { padding-left: 16px; padding-right: 16px; }
+    .charts { grid-template-columns: 1fr; }
+    .kpi .big { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hệ thống đo nhiệt độ – độ ẩm</h1>
+    <div class="sub">EFR32xG21 · HTU21 (I²C) + DHT22 (1-Wire) · Supabase</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Chưa kết nối</span></div>
+  <button id="btnTheme" title="Đổi giao diện sáng/tối">◐</button>
+  <button id="btnLogout" class="hidden">Đăng xuất</button>
+</header>
+
+<main>
+  <!-- ============ Đăng nhập ============ -->
+  <section id="login" class="card">
+    <h2>Kết nối Supabase</h2>
+    <p>Dùng cùng tài khoản với app PC. Thông tin chỉ lưu trong trình duyệt này.</p>
+    <div class="field"><label for="inUrl">Project URL</label>
+      <input id="inUrl" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off"></div>
+    <div class="field"><label for="inKey">Anon / publishable key</label>
+      <input id="inKey" placeholder="eyJ... hoặc sb_publishable_..." autocomplete="off"></div>
+    <div class="field"><label for="inEmail">Email</label>
+      <input id="inEmail" type="email" autocomplete="username"></div>
+    <div class="field"><label for="inPass">Mật khẩu</label>
+      <input id="inPass" type="password" autocomplete="current-password"></div>
+    <div class="row">
+      <button class="primary" id="btnLogin">Đăng nhập</button>
+      <button id="btnDemo" title="Sinh dữ liệu giả ngay trong trình duyệt để xem giao diện">Xem thử (dữ liệu giả)</button>
+    </div>
+    <div class="err-msg" id="loginErr"></div>
+  </section>
+
+  <!-- ============ Dashboard ============ -->
+  <section id="dash" class="hidden">
+    <div class="banner" id="demoBanner">Đang ở chế độ XEM THỬ: dữ liệu do trình duyệt tự sinh, không phải dữ liệu đo thật.</div>
+
+    <div class="filters">
+      <div>
+        <label>Khoảng thời gian</label>
+        <div class="seg" id="rangeSeg">
+          <button data-min="1">1 phút</button>
+          <button data-min="15">15 phút</button>
+          <button data-min="60">1 giờ</button>
+          <button data-min="360">6 giờ</button>
+          <button data-min="1440" class="on">24 giờ</button>
+          <button data-min="10080">7 ngày</button>
+          <button data-min="custom">Tùy chọn</button>
+        </div>
+      </div>
+      <div class="custom-range" id="customRange">
+        <div><label for="inFrom">Từ</label><input type="datetime-local" id="inFrom"></div>
+        <div><label for="inTo">Đến</label><input type="datetime-local" id="inTo"></div>
+      </div>
+      <div>
+        <label for="selDevice">Thiết bị</label>
+        <select id="selDevice"><option value="">Tất cả</option></select>
+      </div>
+      <div>
+        <label for="selSensor">Cảm biến</label>
+        <select id="selSensor">
+          <option value="">Cả hai</option>
+          <option value="si7021">HTU21</option>
+          <option value="dht22">DHT22</option>
+        </select>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button id="btnRefresh">Làm mới</button>
+      </div>
+      <div>
+        <label for="selAuto">Tự làm mới</label>
+        <select id="selAuto">
+          <option value="0">Tắt</option>
+          <option value="2">2 giây</option>
+          <option value="5" selected>5 giây</option>
+          <option value="10">10 giây</option>
+          <option value="15">15 giây</option>
+          <option value="30">30 giây</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="charts">
+      <div class="card chart-card">
+        <h2>Nhiệt độ (°C)</h2>
+        <p class="desc" id="descT">Theo thời gian</p>
+        <div class="chart-box"><canvas id="chT" aria-label="Biểu đồ nhiệt độ theo thời gian"></canvas></div>
+      </div>
+      <div class="card chart-card">
+        <h2>Độ ẩm (%RH)</h2>
+        <p class="desc" id="descH">Theo thời gian</p>
+        <div class="chart-box"><canvas id="chH" aria-label="Biểu đồ độ ẩm theo thời gian"></canvas></div>
+      </div>
+      <div class="card chart-card">
+        <h2>Đối chứng: HTU21 − DHT22</h2>
+        <p class="desc" id="descD">Chênh lệch nhiệt độ của cùng một lần đo</p>
+        <div class="chart-box"><canvas id="chD" aria-label="Biểu đồ chênh lệch nhiệt độ giữa 2 cảm biến"></canvas></div>
+      </div>
+      <div class="card chart-card">
+        <h2>Tỉ lệ lỗi đọc cảm biến theo giờ</h2>
+        <p class="desc">Số lần đọc lỗi (sai CRC, timeout, không trả lời) / tổng số lần đọc</p>
+        <div class="chart-box"><canvas id="chE" aria-label="Biểu đồ tỉ lệ lỗi theo giờ"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h2 id="tblTitle">Bản ghi gần nhất</h2>
+        <button id="btnCsv">Xuất CSV</button>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>Thời gian</th><th>Thiết bị</th><th>Cảm biến</th><th class="num">Boot</th>
+            <th class="num">Seq</th><th class="num">Nhiệt độ (°C)</th><th class="num">Độ ẩm (%)</th><th>Trạng thái</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const RAW_MAX_MIN = 1440;      // <= 24 giờ: lấy dữ liệu gốc; dài hơn: dùng view stats_hourly
+  const RAW_ROW_LIMIT = 10000;
+  const PAGE = 1000;
+  const SENSORS = ['si7021', 'dht22'];
+  const SENSOR_NAME = { si7021: 'HTU21 (I²C)', dht22: 'DHT22 (1-Wire)' };
+  const STATUS_NAME = ['OK', 'Tắt', 'Không trả lời', 'Timeout', 'Sai CRC', 'Ngoài dải', 'Bận'];
+
+  const store = {
+    get(k) { try { return localStorage.getItem('gtmt.' + k) || ''; } catch { return ''; } },
+    set(k, v) { try { localStorage.setItem('gtmt.' + k, v); } catch { /* bỏ qua */ } }
+  };
+
+  const state = {
+    url: '', key: '', token: '', refresh: '', expireAt: 0, demo: false,
+    rangeMin: 1440, from: null, to: null, device: '', sensor: '',
+    rows: [], hourly: [], timer: null, loading: false
+  };
+
+  /* ================= Giao diện sáng / tối ================= */
+  const themeSaved = store.get('theme');
+  if (themeSaved) document.documentElement.dataset.theme = themeSaved;
+  $('btnTheme').onclick = () => {
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    store.set('theme', next);
+    rebuildCharts();
+  };
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  /* ================= Supabase REST ================= */
+  async function auth(grant, body) {
+    const r = await fetch(`${state.url}/auth/v1/token?grant_type=${grant}`, {
+      method: 'POST', headers: { apikey: state.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || `HTTP ${r.status}`);
+    state.token = j.access_token;
+    state.refresh = j.refresh_token;
+    state.expireAt = Date.now() + ((j.expires_in || 3600) - 60) * 1000;
+  }
+
+  async function ensureToken() {
+    if (state.token && Date.now() < state.expireAt) return;
+    if (state.refresh) {
+      try { await auth('refresh_token', { refresh_token: state.refresh }); return; } catch { /* đăng nhập lại */ }
+    }
+    throw new Error('Phiên đăng nhập hết hạn, hãy đăng nhập lại');
+  }
+
+  async function rest(path, extraHeaders = {}) {
+    await ensureToken();
+    const r = await fetch(`${state.url}/rest/v1/${path}`, {
+      headers: { apikey: state.key, Authorization: `Bearer ${state.token}`, ...extraHeaders }
+    });
+    if (!r.ok) {
+      const t = await r.text();
+      throw new Error(`HTTP ${r.status}: ${t.slice(0, 160)}`);
+    }
+    return r.json();
+  }
+
+  /* Lấy nhiều trang (Supabase trả tối đa 1000 dòng/lần) */
+  async function restPaged(path, limit) {
+    const out = [];
+    for (let from = 0; from < limit; from += PAGE) {
+      const to = Math.min(from + PAGE, limit) - 1;
+      const page = await rest(path, { 'Range-Unit': 'items', Range: `${from}-${to}` });
+      out.push(...page);
+      if (page.length < to - from + 1) break;
+    }
+    return out;
+  }
+
+  function timeWindow() {
+    if (state.rangeMin === 'custom' && state.from && state.to) return [state.from, state.to];
+    const to = new Date();
+    const mins = state.rangeMin === 'custom' ? 1440 : state.rangeMin;
+    return [new Date(to.getTime() - mins * 60000), to];
+  }
+
+  function filterQuery() {
+    let q = '';
+    if (state.device) q += `&device_id=eq.${encodeURIComponent(state.device)}`;
+    if (state.sensor) q += `&sensor=eq.${state.sensor}`;
+    return q;
+  }
+
+  async function loadFromSupabase() {
+    const [from, to] = timeWindow();
+    const span = (to - from) / 60000;
+    const range = `ts_pc=gte.${from.toISOString()}&ts_pc=lte.${to.toISOString()}`;
+    const hRange = `hour=gte.${new Date(from.getTime() - 3600000).toISOString()}&hour=lte.${to.toISOString()}`;
+    const sel = 'select=ts_pc,device_id,sensor,boot_count,meas_seq,temp_c,rh,status';
+
+    const hourlyP = rest(`stats_hourly?select=*&${hRange}${filterQuery()}&order=hour.asc`);
+    let rows;
+    if (span <= RAW_MAX_MIN) {
+      rows = await restPaged(`measurements?${sel}&${range}${filterQuery()}&order=ts_pc.desc`, RAW_ROW_LIMIT);
+    } else {
+      rows = await rest(`measurements?${sel}&${range}${filterQuery()}&order=ts_pc.desc&limit=200`);
+    }
+    state.rows = rows.reverse();
+    state.hourly = await hourlyP;
+    state.rawMode = span <= RAW_MAX_MIN;
+  }
+
+  /* ================= Dữ liệu giả cho chế độ xem thử ================= */
+  function demoData() {
+    const [from, to] = timeWindow();
+    const step = Math.max(5000, (to - from) / 1500);   // không quá ~1500 điểm
+    const rows = [];
+    const devs = ['8C1F64FFFE0A1B2C', '8C1F64FFFE0A9F01'];
+    let seq = 0;
+    for (let t = from.getTime(); t <= to.getTime(); t += step) {
+      seq++;
+      const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
+      const base = 27 + 3 * Math.sin((h - 9) / 24 * 2 * Math.PI);
+      const rhBase = 65 - 8 * Math.sin((h - 9) / 24 * 2 * Math.PI);
+      for (const dev of devs.slice(0, state.device ? 1 : 2)) {
+        const off = dev === devs[1] ? -0.8 : 0;
+        for (const s of SENSORS) {
+          if (state.sensor && state.sensor !== s) continue;
+          const bad = s === 'dht22' && Math.random() < 0.02;
+          rows.push({
+            ts_pc: new Date(t).toISOString(), device_id: state.device || dev, sensor: s,
+            boot_count: 7, meas_seq: seq,
+            temp_c: bad ? null : +(base + off + (s === 'dht22' ? -0.35 : 0) + (Math.random() - .5) * (s === 'dht22' ? .5 : .15)).toFixed(2),
+            rh: bad ? null : +(rhBase + (s === 'dht22' ? 1.8 : 0) + (Math.random() - .5) * (s === 'dht22' ? 1.6 : .5)).toFixed(2),
+            status: bad ? 4 : 0
+          });
+        }
+      }
+    }
+    // tổng hợp theo giờ giống view stats_hourly
+    const map = new Map();
+    for (const r of rows) {
+      const hr = new Date(r.ts_pc); hr.setMinutes(0, 0, 0);
+      const k = hr.toISOString() + '|' + r.device_id + '|' + r.sensor;
+      const a = map.get(k) || { hour: hr.toISOString(), device_id: r.device_id, sensor: r.sensor, n: 0, n_err: 0, ts: [], rs: [] };
+      a.n++;
+      if (r.status) a.n_err++; else { a.ts.push(r.temp_c); a.rs.push(r.rh); }
+      map.set(k, a);
+    }
+    const avg = (x) => x.length ? x.reduce((p, c) => p + c, 0) / x.length : null;
+    state.hourly = [...map.values()].map(a => ({
+      hour: a.hour, device_id: a.device_id, sensor: a.sensor, n: a.n, n_err: a.n_err,
+      t_min: Math.min(...a.ts), t_max: Math.max(...a.ts), t_avg: avg(a.ts),
+      rh_min: Math.min(...a.rs), rh_max: Math.max(...a.rs), rh_avg: avg(a.rs)
+    }));
+    state.rawMode = (to - from) / 60000 <= RAW_MAX_MIN;
+    state.rows = state.rawMode ? rows : rows.slice(-400);
+  }
+
+  /* ================= Biểu đồ ================= */
+  const charts = {};
+  const fmtTime = (ms, withDate, withSec) => {
+    const d = new Date(ms);
+    const hm = d.toLocaleTimeString('vi-VN', withSec
+      ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+      : { hour: '2-digit', minute: '2-digit' });
+    return withDate ? `${d.getDate()}/${d.getMonth() + 1} ${hm}` : hm;
+  };
+
+  function baseOptions(unit, yTitle) {
+    const muted = css('--text-muted'), grid = css('--grid'), sec = css('--text-secondary');
+    const multiDay = () => { const [f, t] = timeWindow(); return (t - f) > 86400000; };
+    const shortWin = () => { const [f, t] = timeWindow(); return (t - f) <= 30 * 60000; };
+    return {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: {
+        legend: { position: 'top', align: 'end', labels: { color: sec, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'rectRounded' } },
+        tooltip: {
+          mode: 'index', intersect: false,
+          callbacks: {
+            title: (items) => items.length ? new Date(items[0].parsed.x).toLocaleString('vi-VN') : '',
+            label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? '—' : c.parsed.y.toFixed(2)} ${unit}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear', grid: { color: grid, drawTicks: false }, border: { display: false },
+          ticks: { color: muted, maxTicksLimit: 7, maxRotation: 0, padding: 6, callback: (v) => fmtTime(v, multiDay(), shortWin()) }
+        },
+        y: {
+          grid: { color: grid, drawTicks: false }, border: { display: false },
+          title: { display: false, text: yTitle },
+          ticks: { color: muted, padding: 6, maxTicksLimit: 6 }
+        }
+      },
+      elements: { line: { borderWidth: 2, tension: 0.25 }, point: { radius: 0, hoverRadius: 5, hitRadius: 8 } }
+    };
+  }
+
+  function lineDataset(label, colorVar, data) {
+    const c = css(colorVar);
+    return { label, data, borderColor: c, backgroundColor: c, pointHoverBorderColor: css('--surface-1'),
+             pointHoverBorderWidth: 2, spanGaps: false };
+  }
+
+  function makeChart(id, opts) {
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart($(id), { type: 'line', data: { datasets: [] }, options: opts });
+  }
+
+  function rebuildCharts() {
+    makeChart('chT', baseOptions('°C', 'Nhiệt độ'));
+    makeChart('chH', baseOptions('%', 'Độ ẩm'));
+    const dOpt = baseOptions('°C', 'Chênh lệch');
+    makeChart('chD', dOpt);
+    const eOpt = baseOptions('%', 'Tỉ lệ lỗi');
+    eOpt.scales.y.min = 0;
+    eOpt.scales.y.suggestedMax = 5;
+    eOpt.scales.y.ticks.callback = (v) => v + '%';
+    eOpt.parsing = true;
+    eOpt.scales.x = { type: 'category', grid: { display: false }, border: { display: false },
+                      ticks: { color: css('--text-muted'), maxTicksLimit: 8, maxRotation: 0, autoSkip: true } };
+    eOpt.plugins.tooltip.callbacks = {
+      title: (items) => items.length ? 'Giờ ' + items[0].label : '',
+      label: (c) => ` ${c.dataset.label}: ${c.parsed.y.toFixed(2)} % lỗi`
+    };
+    if (charts.chE) charts.chE.destroy();
+    charts.chE = new Chart($('chE'), { type: 'bar', data: { labels: [], datasets: [] }, options: eOpt });
+    render();
+  }
+
+  /* Gộp dữ liệu theo cảm biến (nếu chọn "tất cả thiết bị" thì trung bình theo thời điểm) */
+  function seriesFor(sensor, field) {
+    if (state.rawMode) {
+      // Gom theo khung thời gian (~600 điểm/biểu đồ) và lấy trung bình:
+      // vừa giảm số điểm vẽ, vừa gộp được nhiều thiết bị khi chọn "Tất cả".
+      // Khung chỉ toàn bản ghi lỗi -> null -> đường bị ngắt, thấy rõ chỗ mất dữ liệu.
+      const [f, t] = timeWindow();
+      const bucket = Math.max(5000, (t - f) / 600);
+      const by = new Map();
+      for (const r of state.rows) {
+        if (r.sensor !== sensor) continue;
+        const k = Math.floor(Date.parse(r.ts_pc) / bucket) * bucket;
+        const a = by.get(k) || { s: 0, n: 0 };
+        if (r.status === 0 && r[field] != null) { a.s += +r[field]; a.n++; }
+        by.set(k, a);
+      }
+      return [...by.entries()].sort((a, b) => a[0] - b[0])
+        .map(([x, a]) => ({ x: x + bucket / 2, y: a.n ? +(a.s / a.n).toFixed(2) : null }));
+    }
+    const f = field === 'temp_c' ? 't_avg' : 'rh_avg';
+    const byHour = new Map();
+    for (const h of state.hourly.filter(h => h.sensor === sensor)) {
+      const k = Date.parse(h.hour);
+      const a = byHour.get(k) || { s: 0, n: 0 };
+      if (h[f] != null) { a.s += +h[f] * (h.n - h.n_err); a.n += (h.n - h.n_err); }
+      byHour.set(k, a);
+    }
+    return [...byHour.entries()].sort((a, b) => a[0] - b[0])
+      .map(([x, a]) => ({ x, y: a.n ? a.s / a.n : null }));
+  }
+
+  function diffSeries() {
+    const key = (r) => `${r.device_id}|${r.boot_count}|${r.meas_seq}`;
+    const si = new Map();
+    for (const r of state.rows) if (r.sensor === 'si7021' && r.status === 0) si.set(key(r), r);
+    const out = [];
+    for (const r of state.rows) {
+      if (r.sensor !== 'dht22' || r.status !== 0) continue;
+      const a = si.get(key(r));
+      if (a) out.push({ x: Date.parse(r.ts_pc), y: +(a.temp_c - r.temp_c).toFixed(2) });
+    }
+    return out;
+  }
+
+  function errorBars() {
+    const by = new Map();
+    for (const h of state.hourly) {
+      const k = Date.parse(h.hour) + '|' + h.sensor;
+      const a = by.get(k) || { x: Date.parse(h.hour), sensor: h.sensor, n: 0, e: 0 };
+      a.n += +h.n; a.e += +h.n_err;
+      by.set(k, a);
+    }
+    const res = {};
+    for (const s of SENSORS) {
+      res[s] = [...by.values()].filter(a => a.sensor === s).sort((a, b) => a.x - b.x)
+        .map(a => ({ x: a.x, y: a.n ? +(100 * a.e / a.n).toFixed(2) : 0 }));
+    }
+    return res;
+  }
+
+  /* ================= KPI ================= */
+  function kpiCards() {
+    const box = $('kpis');
+    box.innerHTML = '';
+    const sensors = state.sensor ? [state.sensor] : SENSORS;
+    const color = { si7021: '--series-1', dht22: '--series-2' };
+    for (const s of sensors) {
+      let last = null, n = 0, err = 0, ts = [], rs = [];
+      if (state.rawMode) {
+        const rows = state.rows.filter(r => r.sensor === s);
+        n = rows.length;
+        for (const r of rows) {
+          if (r.status === 0) { ts.push(+r.temp_c); rs.push(+r.rh); last = r; } else err++;
+        }
+      } else {
+        for (const h of state.hourly.filter(h => h.sensor === s)) {
+          n += +h.n; err += +h.n_err;
+          if (h.t_min != null) { ts.push(+h.t_min, +h.t_max); rs.push(+h.rh_min, +h.rh_max); }
+        }
+        const rows = state.rows.filter(r => r.sensor === s && r.status === 0);
+        last = rows[rows.length - 1] || null;
+      }
+      const mean = (a) => a.length ? a.reduce((p, c) => p + c, 0) / a.length : NaN;
+      let tAvg = mean(ts), rAvg = mean(rs);
+      if (!state.rawMode) {   // trung bình có trọng số từ view
+        let st = 0, sr = 0, w = 0;
+        for (const h of state.hourly.filter(h => h.sensor === s && h.t_avg != null)) {
+          const k = h.n - h.n_err; st += h.t_avg * k; sr += h.rh_avg * k; w += k;
+        }
+        tAvg = w ? st / w : NaN; rAvg = w ? sr / w : NaN;
+      }
+      const f = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '—';
+      const age = last ? Math.round((Date.now() - Date.parse(last.ts_pc)) / 1000) : null;
+      const ageTxt = age == null ? 'chưa có dữ liệu' : age < 90 ? `${age} giây trước` : age < 5400 ? `${Math.round(age / 60)} phút trước` : new Date(last.ts_pc).toLocaleString('vi-VN');
+      const card = document.createElement('div');
+      card.className = 'card kpi';
+      card.innerHTML = `
+        <h3><span class="swatch" style="background:var(${color[s]})"></span>${SENSOR_NAME[s]}</h3>
+        <div class="big">${last ? (+last.temp_c).toFixed(1) : '—'}<small>°C</small>
+          &nbsp;${last ? (+last.rh).toFixed(1) : '—'}<small>%RH</small></div>
+        <div class="rows">
+          <div><span>Cập nhật</span><span>${ageTxt}</span></div>
+          <div><span>Nhiệt độ min / TB / max</span><span>${f(Math.min(...ts))} / ${f(tAvg, 2)} / ${f(Math.max(...ts))}</span></div>
+          <div><span>Độ ẩm min / TB / max</span><span>${f(Math.min(...rs))} / ${f(rAvg, 2)} / ${f(Math.max(...rs))}</span></div>
+          <div><span>Số lần đọc · lỗi</span><span>${n} · ${err} (${n ? (100 * err / n).toFixed(1) : '0'}%)</span></div>
+        </div>`;
+      box.appendChild(card);
+    }
+    // thẻ đối chứng
+    if (!state.sensor && state.rawMode) {
+      const d = diffSeries().map(p => p.y);
+      const mean = d.length ? d.reduce((a, b) => a + b, 0) / d.length : NaN;
+      const mae = d.length ? d.reduce((a, b) => a + Math.abs(b), 0) / d.length : NaN;
+      const card = document.createElement('div');
+      card.className = 'card kpi';
+      card.innerHTML = `
+        <h3>Đối chứng 2 cảm biến</h3>
+        <div class="big">${Number.isFinite(mae) ? mae.toFixed(2) : '—'}<small>°C lệch TB</small></div>
+        <div class="rows">
+          <div><span>Số cặp so sánh</span><span>${d.length}</span></div>
+          <div><span>Lệch có dấu (HTU − DHT)</span><span>${Number.isFinite(mean) ? (mean > 0 ? '+' : '') + mean.toFixed(2) + ' °C' : '—'}</span></div>
+          <div><span>Thiết bị</span><span>${new Set(state.rows.map(r => r.device_id)).size}</span></div>
+        </div>`;
+      box.appendChild(card);
+    }
+  }
+
+  /* ================= Bảng ================= */
+  function table() {
+    const tb = $('tbody');
+    const rows = state.rows.slice(-200).reverse();
+    $('tblTitle').textContent = `Bản ghi gần nhất (${rows.length}${state.rows.length > rows.length ? ' / ' + state.rows.length : ''})`;
+    const color = { si7021: '--series-1', dht22: '--series-2' };
+    tb.innerHTML = rows.map(r => `
+      <tr>
+        <td>${new Date(r.ts_pc).toLocaleString('vi-VN')}</td>
+        <td title="${r.device_id}">…${r.device_id.slice(-6)}</td>
+        <td><span class="tag"><span class="swatch" style="background:var(${color[r.sensor]})"></span>${r.sensor}</span></td>
+        <td class="num">${r.boot_count}</td><td class="num">${r.meas_seq}</td>
+        <td class="num">${r.temp_c == null ? '—' : (+r.temp_c).toFixed(2)}</td>
+        <td class="num">${r.rh == null ? '—' : (+r.rh).toFixed(2)}</td>
+        <td class="${r.status === 0 ? 'st-ok' : 'st-err'}">${r.status === 0 ? '✓ OK' : '✕ ' + (STATUS_NAME[r.status] || r.status)}</td>
+      </tr>`).join('') || '<tr><td colspan="8" style="color:var(--text-muted)">Không có dữ liệu trong khoảng thời gian này</td></tr>';
+  }
+
+  function render() {
+    if (!charts.chT) return;
+    const sensors = state.sensor ? [state.sensor] : SENSORS;
+    const color = { si7021: '--series-1', dht22: '--series-2' };
+    const mk = (field) => sensors.map(s => lineDataset(SENSOR_NAME[s], color[s], seriesFor(s, field)));
+    charts.chT.data.datasets = mk('temp_c');
+    charts.chH.data.datasets = mk('rh');
+    // một chuỗi -> không cần chú thích
+    const one = sensors.length === 1;
+    charts.chT.options.plugins.legend.display = !one;
+    charts.chH.options.plugins.legend.display = !one;
+    const [wf, wt] = timeWindow();
+    const bsec = Math.round(Math.max(5000, (wt - wf) / 600) / 1000);
+    const note = state.rawMode
+      ? `Dữ liệu gốc, trung bình mỗi ${bsec >= 60 ? Math.round(bsec / 60) + ' phút' : bsec + ' giây'}`
+      : 'Trung bình theo giờ (view stats_hourly)';
+    $('descT').textContent = note;
+    $('descH').textContent = note;
+
+    let diff = [];
+    if (state.rawMode && !state.sensor) {
+      const [f, t] = timeWindow();
+      const bucket = Math.max(5000, (t - f) / 600);
+      const by = new Map();
+      for (const p of diffSeries()) {
+        const k = Math.floor(p.x / bucket) * bucket;
+        const a = by.get(k) || { s: 0, n: 0 };
+        a.s += p.y; a.n++;
+        by.set(k, a);
+      }
+      diff = [...by.entries()].sort((a, b) => a[0] - b[0])
+        .map(([x, a]) => ({ x: x + bucket / 2, y: +(a.s / a.n).toFixed(2) }));
+    }
+    charts.chD.data.datasets = [lineDataset('HTU21 − DHT22', '--text-secondary', diff)];
+    charts.chD.options.plugins.legend.display = false;
+    $('descD').textContent = state.rawMode
+      ? (state.sensor ? 'Chọn "Cả hai" cảm biến để so sánh' : 'Chênh lệch nhiệt độ của cùng một lần đo (cùng boot + seq)')
+      : 'Chỉ có khi xem ≤ 24 giờ (cần dữ liệu gốc)';
+
+    const eb = errorBars();
+    const hours = [...new Set(SENSORS.flatMap(s => eb[s].map(p => p.x)))].sort((a, b) => a - b);
+    const [ef, et] = timeWindow();
+    charts.chE.data.labels = hours.map(h => fmtTime(h, (et - ef) > 86400000));
+    charts.chE.data.datasets = sensors.map(s => ({
+      label: SENSOR_NAME[s],
+      data: hours.map(h => { const p = eb[s].find(q => q.x === h); return p ? p.y : 0; }),
+      backgroundColor: css(color[s]),
+      borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom',
+      borderColor: css('--surface-1'), borderWidth: { left: 1, right: 1 },
+      barPercentage: 0.9, categoryPercentage: 0.8, maxBarThickness: 18
+    }));
+    charts.chE.options.plugins.legend.display = !one;
+    for (const c of Object.values(charts)) c.update('none');
+
+    kpiCards();
+    table();
+    const devs = [...new Set(state.rows.map(r => r.device_id))];
+    const sel = $('selDevice');
+    const cur = sel.value;
+    const known = new Set([...sel.options].map(o => o.value));
+    for (const d of devs) if (!known.has(d)) sel.add(new Option(d, d));
+    sel.value = cur;
+  }
+
+  /* ================= Điều khiển ================= */
+  function setStatus(kind, text) {
+    $('statusDot').className = 'dot ' + (kind || '');
+    $('statusText').textContent = text;
+  }
+
+  async function refresh() {
+    if (state.loading) return;
+    state.loading = true;
+    $('btnRefresh').disabled = true;
+    try {
+      if (state.demo) demoData(); else await loadFromSupabase();
+      render();
+      setStatus(state.demo ? '' : 'ok', `${state.demo ? 'Xem thử' : 'Đã cập nhật'} ${new Date().toLocaleTimeString('vi-VN')}`);
+    } catch (e) {
+      setStatus('err', 'Lỗi: ' + e.message);
+      if (/đăng nhập/.test(e.message)) logout();
+    } finally {
+      state.loading = false;
+      $('btnRefresh').disabled = false;
+    }
+  }
+
+  function startAuto() {
+    clearInterval(state.timer);
+    const sec = +$('selAuto').value;          // 0 = tat
+    store.set('autoSec', String(sec));
+    if (sec > 0) state.timer = setInterval(refresh, sec * 1000);
+  }
+
+  function showDash() {
+    $('login').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+    $('btnLogout').classList.remove('hidden');
+    $('demoBanner').classList.toggle('show', state.demo);
+    rebuildCharts();
+    refresh();
+    startAuto();
+  }
+
+  function logout() {
+    clearInterval(state.timer);
+    state.token = state.refresh = '';
+    state.demo = false;
+    try { sessionStorage.removeItem('gtmt.session'); } catch { /* bỏ qua */ }
+    $('dash').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('btnLogout').classList.add('hidden');
+    setStatus('', 'Chưa kết nối');
+  }
+
+  $('inUrl').value = store.get('url');
+  $('inKey').value = store.get('key');
+  $('inEmail').value = store.get('email');
+
+  $('btnLogin').onclick = async () => {
+    $('loginErr').textContent = '';
+    state.url = $('inUrl').value.trim().replace(/\/+$/, '');
+    state.key = $('inKey').value.trim();
+    if (!/^https:\/\//.test(state.url) || !state.key) {
+      $('loginErr').textContent = 'Nhập Project URL (https://...) và anon key';
+      return;
+    }
+    $('btnLogin').disabled = true;
+    try {
+      await auth('password', { email: $('inEmail').value.trim(), password: $('inPass').value });
+      store.set('url', state.url); store.set('key', state.key); store.set('email', $('inEmail').value.trim());
+      $('inPass').value = '';
+      try { sessionStorage.setItem('gtmt.session', JSON.stringify({ url: state.url, key: state.key, refresh: state.refresh })); } catch { /* bỏ qua */ }
+      state.demo = false;
+      showDash();
+    } catch (e) {
+      $('loginErr').textContent = 'Đăng nhập thất bại: ' + e.message;
+    } finally {
+      $('btnLogin').disabled = false;
+    }
+  };
+  $('inPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); });
+  $('btnDemo').onclick = () => { state.demo = true; showDash(); };
+  $('btnLogout').onclick = logout;
+  $('btnRefresh').onclick = refresh;
+  { const s = store.get('autoSec'); if (['0', '2', '5', '10', '15', '30'].includes(s)) $('selAuto').value = s; }
+  $('selAuto').onchange = startAuto;
+
+  $('rangeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    [...$('rangeSeg').children].forEach(x => x.classList.toggle('on', x === b));
+    const v = b.dataset.min;
+    $('customRange').classList.toggle('show', v === 'custom');
+    if (v === 'custom') {
+      state.rangeMin = 'custom';
+      const toLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      if (!$('inFrom').value) $('inFrom').value = toLocal(new Date(Date.now() - 86400000));
+      if (!$('inTo').value) $('inTo').value = toLocal(new Date());
+      applyCustom();
+    } else {
+      state.rangeMin = +v;
+      refresh();
+    }
+  });
+  function applyCustom() {
+    const f = new Date($('inFrom').value), t = new Date($('inTo').value);
+    if (!isNaN(f) && !isNaN(t) && f < t) { state.from = f; state.to = t; refresh(); }
+  }
+  $('inFrom').onchange = applyCustom;
+  $('inTo').onchange = applyCustom;
+  $('selDevice').onchange = (e) => { state.device = e.target.value; refresh(); };
+  $('selSensor').onchange = (e) => { state.sensor = e.target.value; refresh(); };
+
+  $('btnCsv').onclick = () => {
+    const head = 'ts_pc,device_id,sensor,boot_count,meas_seq,temp_c,rh,status';
+    const body = state.rows.map(r => [r.ts_pc, r.device_id, r.sensor, r.boot_count, r.meas_seq,
+      r.temp_c ?? '', r.rh ?? '', r.status].join(',')).join('\n');
+    const blob = new Blob([head + '\n' + body], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `gtmt_${new Date().toISOString().slice(0, 19).replace(/:/g, '')}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  /* Khôi phục phiên khi tải lại trang */
+  try {
+    const s = JSON.parse(sessionStorage.getItem('gtmt.session') || 'null');
+    if (s && s.refresh) {
+      Object.assign(state, { url: s.url, key: s.key, refresh: s.refresh });
+      ensureToken().then(showDash).catch(() => logout());
+    }
+  } catch { /* bỏ qua */ }
+})();
+</script>
+</body>
+</html>

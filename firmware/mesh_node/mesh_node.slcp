@@ -1,0 +1,91 @@
+# Silicon Labs Project Configuration Tools: slcp, v0, Component selection file.
+# Cau 3 - mesh_node: 1 firmware cho 3 vai tro Client / Relay / Server (chon bang nut).
+# Dua tren project Lab 6 btmesh_soc_vendor_client (cung SDK 2024.6.2, da build thanh cong).
+project_name: mesh_node
+label: mesh_node
+description: |
+  GTMT Cau 3 - BLE Mesh node: Client (quet goi quang ba ma hoa, nen, gui Mesh),
+  Relay (chuyen tiep tang ung dung) hoac Server (ACK + chuyen len PC qua UART).
+category: Bluetooth Mesh Examples
+package: Btmesh
+quality: development
+sdk: {id: simplicity_sdk, version: 2024.6.2}
+toolchain_settings: []
+
+source:
+- {path: main.c}
+- {path: app.c}
+- {path: uart_link.c}
+- {path: gtmt_codec.c}
+- {path: gtmt_crypto.c}
+
+include:
+- path: .
+  file_list:
+  - {path: app.h}
+  - {path: uart_link.h}
+  - {path: gtmt_proto.h}
+  - {path: gtmt_mesh.h}
+  - {path: gtmt_codec.h}
+  - {path: gtmt_crypto.h}
+  - {path: secrets.h}
+
+component:
+- {id: EFR32MG21A020F1024IM32}
+- {id: brd4180b}
+- {id: brd4001a}
+- {id: sl_system}
+- {id: device_init}
+- {id: clock_manager}
+- {id: mpu}
+- {id: app_assert}
+- {id: app_log}
+- {id: bootloader_interface}
+- {id: rail_util_pti}
+- {id: bt_post_build}
+- {id: btmesh_factory_reset}
+- {id: btmesh_provisionee}
+- {id: btmesh_proxy}
+- {id: btmesh_stack_gatt_prov_bearer}
+- {id: btmesh_stack_relay}
+- {id: btmesh_stack_test}
+- {id: btmesh_stack_vendor_model}
+- {id: btmesh_wstk_lcd}
+- {id: app_button_press}
+- instance: [btn0, btn1]
+  id: simple_button
+- instance: [led0, led1]
+  id: simple_led
+- instance: [vcom]
+  id: iostream_usart
+- {id: nvm3_default}
+- {id: sleeptimer}
+
+configuration:
+- {name: NVM3_DEFAULT_NVM_SIZE, value: '0x6000'}
+- {name: SL_BTMESH_CONFIG_MAX_PROV_BEARERS, value: '3'}
+- {name: SL_HEAP_SIZE, value: '0x4000'}
+- condition: [psa_crypto]
+  name: SL_PSA_KEY_USER_SLOT_COUNT
+  value: '0'
+- {name: SL_STACK_SIZE, value: '0x1200'}
+# BRD4001A: PD04 cap nguon cho LCD + VCOM -> phai bat ca hai
+- {name: SL_BOARD_ENABLE_VCOM, value: '1'}
+- {name: SL_BOARD_ENABLE_DISPLAY, value: '1'}
+# Moi node dang ky 4 nhom (0xC010..0xC013) -> du 4, de du phong len 8
+- {name: SL_BTMESH_CONFIG_MAX_SUBSCRIPTIONS, value: '8'}
+# Khung Mesh dai (DATA ~ 90 byte, STATS 36 byte) -> cho phep nhieu tin phan doan dong thoi
+- {name: SL_BTMESH_CONFIG_MAX_SEND_SEGS, value: '6'}
+- {name: SL_BTMESH_CONFIG_MAX_RECV_SEGS, value: '6'}
+# UART toi PC: tat log chu (khong chen vao khung nhi phan) va tat bat tay CTS/RTS
+# (RTS mac dinh = PC01; neu bat thi khong co PC mo cong la MCU bi chan)
+- {name: APP_LOG_ENABLE, value: '0'}
+- {name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE, value: usartHwFlowControlNone}
+- {name: SL_IOSTREAM_USART_VCOM_RX_BUFFER_SIZE, value: '128'}
+
+tag: ['hardware:rf:band:2400']
+
+ui_hints:
+  highlight:
+  - {path: app.c, focus: true}
+  - {path: config/btmeshconf/dcd_config.btmeshconf}

@@ -1,0 +1,3 @@
+*.bat text eol=crlf
+pc_app/sqlite3.* linguist-vendored
+firmware/build_support/** linguist-generated

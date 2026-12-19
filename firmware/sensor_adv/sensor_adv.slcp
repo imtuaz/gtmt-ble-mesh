@@ -1,0 +1,111 @@
+# Silicon Labs Project Configuration Tools: slcp, v0, Component selection file.
+# Cau 3 - sensor_adv: firmware Cau 1 + goi quang ba v2 MA HOA AES-CCM (lop L1).
+# Dua tren "Bluetooth - SoC Empty" (Simplicity SDK 2024.6.2), them san moi component can dung.
+# Import: File -> Import -> chon thu muc chua file nay.
+project_name: sensor_adv
+label: sensor_adv
+description: |
+  EFR32xG21 (BRD4180B + BRD4001A): doc 2 cam bien nhiet do/do am khac giao thuc
+  (I2C va 1 day), loc, hien LCD, gui UART len app PC va phat BLE advertising.
+category: Bluetooth Examples
+quality: development
+package: Bluetooth
+sdk: {id: simplicity_sdk, version: 2024.6.2}
+toolchain_settings: []
+
+source:
+- {path: main.c}
+- {path: app.c}
+- {path: app_config.c}
+- {path: ble_adv.c}
+- {path: dht22_drv.c}
+- {path: filter.c}
+- {path: lcd_view.c}
+- {path: si7021_drv.c}
+- {path: uart_link.c}
+- {path: gtmt_crypto.c}
+
+include:
+- path: .
+  file_list:
+  - {path: app.h}
+  - {path: app_config.h}
+  - {path: ble_adv.h}
+  - {path: dht22_drv.h}
+  - {path: filter.h}
+  - {path: gtmt_proto.h}
+  - {path: lcd_view.h}
+  - {path: si7021_drv.h}
+  - {path: uart_link.h}
+  - {path: gtmt_crypto.h}
+  - {path: gtmt_codec.h}
+  - {path: gtmt_mesh.h}
+  - {path: secrets.h}
+
+component:
+# ---- Chip + board ----
+- {id: EFR32MG21A020F1024IM32}
+- {id: brd4180b}
+- {id: brd4001a}
+# ---- Nen tang (giong SoC Empty) ----
+- {id: sl_system}
+- {id: device_init}
+- {id: clock_manager}
+- {id: mpu}
+- {id: app_assert}
+- {id: bootloader_interface}
+- {id: rail_util_pti}
+- {id: bt_post_build}
+# ---- Bluetooth ----
+- {id: bluetooth_stack}
+- {id: bluetooth_feature_system}
+- {id: bluetooth_feature_legacy_advertiser}
+- {id: bluetooth_feature_connection}
+- {id: bluetooth_feature_gatt}
+- {id: bluetooth_feature_gatt_server}
+- {id: bluetooth_feature_legacy_scanner}
+- {id: bluetooth_feature_sm}
+- {id: gatt_configuration}
+- {id: gatt_service_device_information}
+# ---- Them cho Cau 1 ----
+- instance: [vcom]
+  id: iostream_usart          # UART sang PC qua cong COM ao (PA05/PA06)
+- instance: [sensor]
+  id: i2cspm                  # I2C0 cho HTU21D/Si7021 (PB00/PB01)
+- {id: board_control}         # bat VCOM + LCD (PD04)
+- {id: memlcd_usart}          # Memory LCD tren BRD4001A
+- {id: ls013b7dh03}
+- {id: dmd_memlcd}
+- {id: glib}
+- {id: udelay}                # tao xung start cho DHT22
+- {id: sleeptimer}
+- {id: nvm3_default}          # luu cau hinh + boot_count vao flash
+# Ghi chu: KHONG them simple_button (PB00/PB01 dang dung lam I2C) va KHONG them app_log
+# (log in chu ra cung cong vcom -> chen vao luong du lieu nhi phan).
+
+# GATT: dat san o config/btconf/gatt_configuration.btconf (Studio tu sinh gatt_db.c/.h)
+config_file:
+- override:
+    component: i2cspm
+    file_id: i2cspm_config
+    instance: sensor
+  path: config/sl_i2cspm_sensor_config.h
+
+configuration:
+- {name: SL_STACK_SIZE, value: '2752'}
+- name: SL_PSA_KEY_USER_SLOT_COUNT
+  value: '0'
+  condition: [psa_crypto]
+- {name: SL_BOARD_ENABLE_VCOM, value: '1'}
+- {name: SL_BOARD_ENABLE_DISPLAY, value: '1'}
+- {name: SL_IOSTREAM_USART_VCOM_BAUDRATE, value: '115200'}
+- {name: SL_IOSTREAM_USART_VCOM_RX_BUFFER_SIZE, value: '128'}
+# Tat bat tay CTS/RTS: neu khong co app PC mo cong COM, mach dieu khien tren bo ngung nhan
+# -> lenh ghi UART chan vinh vien -> ca he thong (LCD, BLE) dung. Tat di thi MCU luon chay.
+- {name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE, value: usartHwFlowControlNone}
+
+tag: ['hardware:rf:band:2400']
+
+ui_hints:
+  highlight:
+  - {path: app.c, focus: true}

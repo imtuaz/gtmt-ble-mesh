@@ -1,0 +1,19 @@
+# Keys and credentials
+secrets.h
+gtmt_keys.dart
+config.ini
+config_sensor.ini
+# Runtime data
+*.db
+*.db-wal
+*.db-shm
+*.log
+/pc_app/*.csv
+# Build output (images contain the keys)
+*.o
+*.exe
+*.s37
+*.hex
+*.bin
+*.apk
+/firmware/out/

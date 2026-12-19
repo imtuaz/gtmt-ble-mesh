@@ -1,0 +1,79 @@
+# Silicon Labs Project Configuration Tools: slcp, v0, Component selection file.
+# Cau 3 - mesh_provisioner: tu dong provision + cau hinh moi node GTMT.
+# Dua tren project Lab 6 btmesh_soc_vendor_provisioner (SDK 2024.6.2, da build thanh cong).
+project_name: mesh_provisioner
+label: mesh_provisioner
+description: |
+  GTMT Cau 3 - BLE Mesh provisioner tu dong: provision, them AppKey, bind vendor model
+  0x1221/0x2222 va dang ky 4 nhom 0xC010..0xC013 cho moi node.
+category: Bluetooth Mesh Examples
+package: Btmesh
+quality: development
+sdk: {id: simplicity_sdk, version: 2024.6.2}
+toolchain_settings: []
+
+source:
+- {path: main.c}
+- {path: app.c}
+
+include:
+- path: .
+  file_list:
+  - {path: app.h}
+  - {path: gtmt_mesh.h}
+  - {path: gtmt_codec.h}
+  - {path: secrets.h}
+
+component:
+- {id: EFR32MG21A020F1024IM32}
+- {id: brd4180b}
+- {id: brd4001a}
+- {id: sl_system}
+- {id: device_init}
+- {id: clock_manager}
+- {id: mpu}
+- {id: app_assert}
+- {id: app_log}
+- {id: bootloader_interface}
+- {id: rail_util_pti}
+- {id: bt_post_build}
+- {id: btmesh_factory_reset}
+- {id: btmesh_provisioner}
+- {id: btmesh_proxy}
+- {id: btmesh_stack_config_client}
+- {id: btmesh_stack_gatt_prov_bearer}
+- {id: btmesh_stack_relay}
+- {id: btmesh_stack_test}
+- {id: btmesh_stack_vendor_model}
+- {id: btmesh_wstk_lcd}
+- {id: app_button_press}
+- instance: [btn0, btn1]
+  id: simple_button
+- instance: [vcom]
+  id: iostream_usart
+- {id: sleeptimer}
+
+configuration:
+- {name: NVM3_DEFAULT_NVM_SIZE, value: '0x6000'}
+- {name: SL_BTMESH_CONFIG_MAX_PROV_BEARERS, value: '3'}
+- {name: SL_HEAP_SIZE, value: '0x4000'}
+- condition: [psa_crypto]
+  name: SL_PSA_KEY_USER_SLOT_COUNT
+  value: '0'
+- {name: SL_STACK_SIZE, value: '0x1200'}
+# Provisioner phai co cho luu node + khoa (mac dinh = 0 -> khong tao duoc mang)
+- {name: SL_BTMESH_CONFIG_MAX_PROVISIONED_DEVICES, value: '8'}
+- {name: SL_BTMESH_CONFIG_MAX_PROVISIONED_DEVICE_APPKEYS, value: '4'}
+- {name: SL_BTMESH_CONFIG_MAX_PROVISIONED_DEVICE_NETKEYS, value: '4'}
+- {name: SL_BTMESH_CONFIG_MAX_FOUNDATION_CLIENT_CMDS, value: '4'}
+# BRD4001A: PD04 cap nguon cho LCD + VCOM -> phai bat ca hai
+- {name: SL_BOARD_ENABLE_VCOM, value: '1'}
+- {name: SL_BOARD_ENABLE_DISPLAY, value: '1'}
+# Provisioner in log chu ra cong COM; tat bat tay CTS/RTS de khong treo khi chua mo console
+- {name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE, value: usartHwFlowControlNone}
+
+tag: ['hardware:rf:band:2400']
+
+ui_hints:
+  highlight:
+  - {path: app.c, focus: true}
