@@ -2,7 +2,7 @@
 
 Temperature and humidity from sensor to cloud: bare-metal firmware for Silicon Labs EFR32MG21, an encrypted Bluetooth Mesh link, a PC gateway written in C, a Supabase database, a web dashboard and an Android app.
 
-University team project, *Computer Communication and Data Acquisition* lab, HCMUS, 2026.
+Solo course project, *Computer Communication and Data Acquisition* lab, HCMUS, 2026. Developed with AI-assisted coding.
 
 ![Three EFR32xG21 boards: sensor, mesh client, mesh server](docs/img/hardware.jpg)
 
