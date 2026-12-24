@@ -132,6 +132,10 @@ int dht22_read(int16_t *t100, uint16_t *rh100)
   if (sum != data[4]) {
     return fail(SENS_CRC);
   }
+  /* Khung toan bit 0 van dung checksum (0 = 0) nhung khong phai so do that -> coi la loi */
+  if ((data[0] | data[1] | data[2] | data[3]) == 0) {
+    return fail(SENS_RANGE);
+  }
 
   /* 5. Giai ma: tu nhan dien DHT11 / DHT22, don vi 0.1 -> x100
    *   DHT22: RH = (b0<<8|b1)/10 <= 100.0 -> b0 luon <= 3
