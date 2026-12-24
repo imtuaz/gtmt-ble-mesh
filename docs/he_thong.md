@@ -10,10 +10,11 @@ Mesh:    board cảm biến ─BLE quảng bá v2 (AES-CCM, L1)→ CLIENT ─Mes
 ```
 
 ## Tính năng
-**Firmware cơ bản (`sensor_basic`):** driver HTU21 (CRC-8, cấu hình thanh ghi, đo không chặn), driver DHT22 (tự đo độ rộng xung, checksum), lọc trung bình/trung vị, LCD, °C/°F, bật/tắt từng cảm biến, chu kỳ đo 2–3600 s, chu kỳ quảng bá 100–10000 ms, lưu cấu hình và số lần khởi động vào NVM3, một cảm biến hỏng thì cái kia vẫn chạy.
+**Firmware cơ bản (`sensor_basic`):** driver HTU21 (CRC-8, cấu hình thanh ghi, đo không chặn), driver DHT22 (tự đo độ rộng xung, checksum), hai cảm biến kiểm tra chéo rồi mới lọc trung bình/trung vị, LCD, °C/°F, bật/tắt từng cảm biến, chu kỳ đo 2–3600 s, chu kỳ quảng bá 100–10000 ms, lưu cấu hình và số lần khởi động vào NVM3, một cảm biến hỏng thì cái kia vẫn chạy.
 
 **App PC:** menu
-1 trạng thái · 2 xem cấu hình MCU · 3 chu kỳ đo · 4 chu kỳ quảng bá · 5 bộ lọc · 6 bật/tắt cảm biến · 7 °C/°F · 8 đo ngay · 9 xem dữ liệu local · 10 thống kê + đối chứng · 11 xem cloud · 12 thống kê giờ trên cloud · 13 kiểm tra nhất quán · 14 bật/tắt realtime · 15 trạng thái Mesh (PDR, RTT, nén) · 16 đổi N và nettx · 17 reset bộ đếm mọi node · 0 thoát.
+1 trạng thái · 2 xem cấu hình MCU · 3 chu kỳ đo · 4 chu kỳ quảng bá · 5 bộ lọc · 6 bật/tắt cảm biến · 7 °C/°F · 8 đo ngay · 9 xem dữ liệu local · 10 thống kê + đối chứng · 11 xem cloud · 12 thống kê giờ trên cloud · 13 kiểm tra nhất quán · 14 bật/tắt realtime · 15 trạng thái Mesh (PDR, RTT, nén) · 16 đổi N và nettx · 17 reset bộ đếm mọi node · 18 chạy lại kiểm tra chéo trên số liệu đã lưu · 0 thoát.
+Với `sensor_basic`, mỗi lần đo hiện 1 dòng: số gốc, số sau lọc, con đang được dùng.
 Tự kết nối lại cổng COM, gửi lại khi không có ACK, đẩy bù khi có mạng, chống trùng bằng khóa duy nhất.
 
 **Supabase:** bảng `measurements`, `config_events`, view `stats_hourly`, RLS chỉ cho tài khoản đăng nhập. Schema: `database/supabase_schema.sql`.
@@ -34,7 +35,16 @@ LEN tính từ SEQ đến hết PAYLOAD; CRC16-CCITT tính từ LEN đến hết
 | 03 | SET_CFG | trả 7E ACK hoặc 7F NACK; 300 ms không có ACK thì gửi lại |
 | 04 | MEASURE_NOW | đo ngay |
 | 10, 11 | DATA, BOOT | MCU→PC |
+| 12 | RAW | MCU→PC, số gốc của lần đo, gửi ngay trước DATA; chỉ `sensor_basic` có |
 | 20, 21, 22, 23 | MESH_DATA, STATS, CTRL, INFO | Mesh, board Server ↔ PC |
+
+## Kiểm tra chéo hai cảm biến
+`crosscheck.c`, gọi trong `finish_measurement()` của `sensor_basic/app.c`, trước bộ lọc. Chỉ so nhiệt độ.
+
+- Lệch nhau không quá 5 °C: tin cả hai, dùng HTU21, học độ lệch quen thuộc giữa hai con.
+- Lệch quá 5 °C: loại con vừa nhảy xa hơn khỏi số tốt gần nhất của chính nó, trạng thái thành 7 (`SENS_MISMATCH`). Chỉ tính là nhảy khi đổi quá 2 °C, chu kỳ đo dài thì nới thêm 2 °C mỗi phút. Con này chỉ được dùng lại khi hai con khớp nhau, hoặc khi con kia mất mà số của nó đã về gần số tốt cũ.
+- Lệch ngay từ đầu, không con nào nhảy: chưa biết con nào sai nên không chọn.
+- HTU21 hỏng hoặc bị loại: dùng DHT22 cộng độ lệch đã học, nhiệt độ gần như không bị giật.
 
 ## Gói quảng bá
 - **v1 (cơ bản)**, manufacturer data, company `FFFF`: `01 | seq | T1(2) | RH1(2) | T2(2) | RH2(2) | status`, số little-endian × 100. Ví dụ `C4 09` = 0x09C4 = 2500 = 25,00 °C.
@@ -60,6 +70,7 @@ Nút trên `mesh_node`: PB0 = chuyển, PB1 = chọn; giữ PB1 trên 1 s = đ�
 |---|---|
 | Vòng chính bản cơ bản | `firmware/sensor_basic/app.c` |
 | Cảm biến | `firmware/sensor_basic/si7021_drv.c` (HTU21), `dht22_drv.c` |
+| Kiểm tra chéo, lọc | `firmware/sensor_basic/crosscheck.c`, `filter.c`; `pc_app` có bản sao để chạy lại trên số liệu cũ |
 | Giao thức UART | `gtmt_proto.h`, firmware `uart_link.c`, PC `link.c` |
 | Nén, mã hóa dùng chung | `firmware/common/gtmt_codec.c`, `gtmt_crypto.c` |
 | Client/Relay/Server | `firmware/mesh_node/app.c` |

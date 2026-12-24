@@ -16,6 +16,7 @@ DHT22 (1-wire)┴► SENSOR ──BLE adv, AES-CCM──► CLIENT ──BLE Mes
 ## Highlights
 
 - **Sensor drivers written from scratch.** HTU21 over I2C with CRC-8; DHT22 by timing its pulses with the Cortex-M33 cycle counter.
+- **Two sensors that check each other.** When their temperatures differ by more than 5 °C, the sensor that jumped away from its own last good reading is rejected and the other one takes over, corrected by the offset learned while both agreed. This runs before the filter, so a wrong value never enters its buffer.
 - **Compression before encryption.** Quantised, delta-coded batches of 1–8 samples, so a batch uses fewer mesh segments.
 - **Three security layers.** AES-128-CCM on the advertisements, standard Bluetooth Mesh security, and a second end-to-end layer from client to PC: relay and server only ever see ciphertext. Replayed counters are rejected.
 - **Own AES-CCM in portable C**, shared by MCU and PC and ported to Dart. Checked against FIPS-197, RFC 3610 and 2000 random cases versus Windows CNG.
@@ -64,6 +65,11 @@ Segmented messages sent to a group address have no per-segment acknowledgement, 
 
 Sensor board: 4.20 mA average (13.97 mW), LCD on, 5 s sampling, 1 s advertising.
 
+Sensor cross-check, 24 December 2026:
+
+- On an ESP32 with the real HTU21 and DHT22 and faults injected in software ([log](docs/data/crosscheck_esp32.txt)): losing the HTU21 moved the reported temperature from 30.70 to 30.69 °C, and ten false zero readings from the DHT22 were all rejected.
+- Replayed over 4,618 readings stored during the project (menu 18 of the PC app): a usable temperature in 99.2 % of them. It rejected 26 zero readings that the DHT22 had marked as good, and 5 taken at 100 %RH when only the DHT22 had warmed up.
+
 ### Limitations
 
 - Short runs at close range; distance and walls are not measured yet.
@@ -71,12 +77,13 @@ Sensor board: 4.20 mA average (13.97 mW), LCD on, 5 s sampling, 1 s advertising.
 - N=8 batches really held 6–7 samples, because a batch is sent after 30 s at the latest.
 - Keys are compiled into the firmware. Erasing the sensor's flash rolls its counter back, which can repeat a nonce under the same key, and the client's replay table is lost on reset. A product would need per-device keys, key rotation and a stored replay table.
 - The two sensors disagree by about 27 %RH. Without a reference hygrometer we cannot say which one is off.
+- The cross-check compares temperature only and exists in `sensor_basic` only. Its EFR32 image builds but has not been flashed; the run above was on an ESP32. A heat source next to one sensor looks the same as a fault.
 
 ## Repository
 
 | Folder | Content |
 |---|---|
-| `firmware/sensor_basic` | Stand-alone sensor node: drivers, filters, LCD, UART protocol, plain advertising |
+| `firmware/sensor_basic` | Stand-alone sensor node: drivers, cross-check, filters, LCD, UART protocol, plain advertising |
 | `firmware/sensor_adv` | Same node with encrypted advertising |
 | `firmware/mesh_node`, `mesh_provisioner` | Mesh client / relay / server, and the provisioner |
 | `firmware/common` | Protocol, compression and crypto shared with the PC app |
@@ -84,8 +91,8 @@ Sensor board: 4.20 mA average (13.97 mW), LCD on, 5 s sampling, 1 s advertising.
 | `pc_app` | Windows gateway in C: serial, SQLite, cloud upload, mesh statistics |
 | `dashboard`, `database` | Single-file web dashboard; Supabase schema with row-level security |
 | `mobile_app` | Flutter scanner, plus an experimental RSSI indoor-positioning tab |
-| `tests` | Unit tests for compression and crypto |
-| `docs` | [Protocols and code map](docs/he_thong.md) (Vietnamese), raw mesh log |
+| `tests` | Unit tests for compression, crypto and the sensor cross-check |
+| `docs` | [Protocols and code map](docs/he_thong.md) (Vietnamese), raw mesh log, cross-check log |
 
 Code comments are in Vietnamese. `si7021` in names refers to the HTU21, which uses the same commands and address.
 

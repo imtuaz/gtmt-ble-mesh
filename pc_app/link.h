@@ -18,6 +18,8 @@ typedef struct {
   void (*on_mesh_data)(const uint8_t *p, size_t len);
   void (*on_mesh_stats)(const uint8_t *p, size_t len);
   void (*on_mesh_info)(const uint8_t *p, size_t len);
+  /* So goc truoc khi loc, den ngay truoc on_data cua cung lan do */
+  void (*on_raw)(const gtmt_raw_t *r);
 } link_callbacks_t;
 
 void link_start(const char *com_port, int baud, const link_callbacks_t *cb);

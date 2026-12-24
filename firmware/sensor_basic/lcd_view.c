@@ -17,9 +17,11 @@
  *   Loc: AVG x4
  *   Seq: 123  Boot: 7
  *   Err I2C:0 DHT:0 UART:0
+ *   Dung HTU21: 25.31 C          (con duoc dung sau khi kiem tra cheo)
  */
 #include "lcd_view.h"
 #include "dht22_drv.h"
+#include "crosscheck.h"
 
 #include <stdio.h>
 #include "sl_board_control.h"
@@ -75,8 +77,8 @@ static void sensor_block(int *ln, const char *title, uint8_t st, int16_t t, uint
     line((*ln)++, "");
   } else {
     static const char *names[] = { "OK", "TAT", "KHONG TRA LOI", "TIMEOUT", "SAI CRC",
-                                   "NGOAI DAI", "DANG DO" };
-    snprintf(s, sizeof(s), " LOI: %s", st < 7 ? names[st] : "?");
+                                   "NGOAI DAI", "DANG DO", "LECH CON KIA" };
+    snprintf(s, sizeof(s), " LOI: %s", st < 8 ? names[st] : "?");
     line((*ln)++, s);
     line((*ln)++, "");
   }
@@ -122,6 +124,17 @@ void lcd_view_render(const lcd_model_t *m)
   snprintf(s, sizeof(s), "Err I:%lu D:%lu U:%lu", (unsigned long)m->err_si,
            (unsigned long)m->err_dht, (unsigned long)m->err_uart);
   line(ln++, s);
+  if (m->data) {
+    if (m->use == XC_NONE) {
+      int both = m->data->si_status == SENS_OK && m->data->dht_status == SENS_OK;
+      line(ln++, both ? "HAI CON LECH NHAU" : "Khong con nao tot");
+    } else {
+      char t[16];
+      fmt_temp(t, sizeof(t), m->use_t, m->cfg->temp_unit);      /* " T: 25.31 C" */
+      snprintf(s, sizeof(s), "Dung %s:%s", m->use == XC_HTU21 ? "HTU21" : "DHT22", t + 3);
+      line(ln++, s);
+    }
+  }
 
   DMD_updateDisplay();
 }

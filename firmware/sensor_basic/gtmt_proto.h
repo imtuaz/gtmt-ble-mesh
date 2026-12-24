@@ -29,6 +29,7 @@ enum {
 
   CMD_DATA        = 0x10, /* MCU->PC du lieu do                        */
   CMD_BOOT        = 0x11, /* MCU->PC bao vua khoi dong                 */
+  CMD_RAW         = 0x12, /* MCU->PC so goc truoc khi loc, gui ngay truoc DATA */
 
   CMD_PONG        = 0x81, /* MCU->PC tra loi PING                      */
   CMD_CFG         = 0x82, /* MCU->PC gui cau hinh                      */
@@ -55,7 +56,8 @@ enum {
   SENS_TIMEOUT     = 3, /* DHT mat xung giua chung                   */
   SENS_CRC         = 4, /* sai CRC-8 (Si7021) / checksum (DHT22)      */
   SENS_RANGE       = 5, /* gia tri ngoai dai do                      */
-  SENS_BUSY        = 6  /* dang do (noi bo, khong gui di)            */
+  SENS_BUSY        = 6, /* dang do (noi bo, khong gui di)            */
+  SENS_MISMATCH    = 7  /* doc duoc nhung lech han cam bien kia -> loai (crosscheck.c) */
 };
 
 #define SENSOR_MASK_SI7021  0x01
@@ -94,6 +96,19 @@ typedef struct {
   uint16_t dht_rh;
 } gtmt_data_t;
 #define DATA_WIRE_SIZE 22
+
+/* So goc cua lan do, chua kiem tra cheo, chua loc -> PC dat canh so sau loc de so sanh */
+typedef struct {
+  uint32_t meas_seq;    /* trung voi khung DATA cua cung lan do */
+  int16_t  si_t;
+  uint16_t si_rh;
+  int16_t  dht_t;
+  uint16_t dht_rh;
+  uint8_t  use;         /* con duoc dung: 0 = khong co, 1 = HTU21, 2 = DHT22 */
+  int16_t  use_t;       /* nhiet do chot lai, x100 ; 0x7FFF = chua co        */
+  int16_t  offset;      /* do lech quen thuoc HTU21 - DHT22, x100            */
+} gtmt_raw_t;
+#define RAW_WIRE_SIZE 17
 
 /* PONG / BOOT payload: uid(8) + boot_count(4) + uptime_ms(4) + fw(1) */
 #define INFO_WIRE_SIZE 17
@@ -172,6 +187,30 @@ static inline void data_decode(const uint8_t *p, gtmt_data_t *d)
   d->dht_status = p[17];
   d->dht_t      = (int16_t)get_u16(p + 18);
   d->dht_rh     = get_u16(p + 20);
+}
+
+static inline void raw_encode(const gtmt_raw_t *r, uint8_t *p)
+{
+  put_u32(p, r->meas_seq);
+  put_u16(p + 4, (uint16_t)r->si_t);
+  put_u16(p + 6, r->si_rh);
+  put_u16(p + 8, (uint16_t)r->dht_t);
+  put_u16(p + 10, r->dht_rh);
+  p[12] = r->use;
+  put_u16(p + 13, (uint16_t)r->use_t);
+  put_u16(p + 15, (uint16_t)r->offset);
+}
+
+static inline void raw_decode(const uint8_t *p, gtmt_raw_t *r)
+{
+  r->meas_seq = get_u32(p);
+  r->si_t     = (int16_t)get_u16(p + 4);
+  r->si_rh    = get_u16(p + 6);
+  r->dht_t    = (int16_t)get_u16(p + 8);
+  r->dht_rh   = get_u16(p + 10);
+  r->use      = p[12];
+  r->use_t    = (int16_t)get_u16(p + 13);
+  r->offset   = (int16_t)get_u16(p + 15);
 }
 
 /* Dong goi 1 khung. Tra ve so byte da ghi vao out (>= PROTO_MAX_FRAME), 0 neu loi. */

@@ -10,10 +10,13 @@
  */
 #define _CRT_SECURE_NO_WARNINGS
 #include "db.h"
+#include "crosscheck.h"
+#include "filter.h"
 #include "util.h"
 #include "sqlite3.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <windows.h>
 
@@ -234,8 +237,8 @@ int db_mark_synced(sqlite3 *db, const char *table, const int64_t *ids, int n)
 static const char *status_name(int s)
 {
   static const char *names[] = { "OK", "TAT", "KHONG_TRA_LOI", "TIMEOUT", "SAI_CRC",
-                                 "NGOAI_DAI", "BAN" };
-  return (s >= 0 && s < 7) ? names[s] : "?";
+                                 "NGOAI_DAI", "BAN", "LECH_CON_KIA" };
+  return (s >= 0 && s < 8) ? names[s] : "?";
 }
 
 void db_print_recent(sqlite3 *db, const char *sensor, int minutes, int limit)
@@ -362,3 +365,170 @@ int db_mark_unsynced(sqlite3 *db, const char *device_id)
 }
 
 long db_duplicate_count(void) { return dup_count; }
+
+/* ---- Chay lai bo loc + kiem tra cheo tren so lieu da luu ---- */
+typedef struct {
+  char    when[16];            /* "20/12 14:36:20" */
+  long    seq;                 /* lan do thu may */
+  int     run;                 /* lan khoi dong thu may cua board */
+  int     si_st, dht_st;       /* trang thai truoc khi kiem tra */
+  int16_t si_t, dht_t;
+  int16_t avg, med;            /* DHT22 qua bo loc trung binh / trung vi 8 mau */
+  int16_t use_t;
+  uint8_t use, dropped;        /* dropped: con bi loai (XC_...) */
+} replay_t;
+
+static const char *t_str(char *b, size_t sz, int16_t t)
+{
+  if (t == XC_NO_TEMP) {
+    snprintf(b, sz, "-");
+  } else {
+    snprintf(b, sz, "%.2f", t / 100.0);
+  }
+  return b;
+}
+
+static void print_replay_row(const replay_t *r)
+{
+  char a[10], b[10], c[10], d[10], e[10];
+  printf("%-14s #%-5ld %7s %7s | %8s %8s | %7s %s\n", r->when, r->seq,
+         t_str(a, sizeof(a), r->si_st == SENS_OK ? r->si_t : XC_NO_TEMP),
+         t_str(b, sizeof(b), r->dht_st == SENS_OK ? r->dht_t : XC_NO_TEMP),
+         t_str(c, sizeof(c), r->avg), t_str(d, sizeof(d), r->med),
+         t_str(e, sizeof(e), r->use_t),
+         r->use == XC_HTU21 ? "HTU21" : r->use == XC_DHT22 ? "DHT22" : "");
+}
+
+void db_replay_crosscheck(sqlite3 *db, int minutes)
+{
+  char since[40] = "";
+  if (minutes > 0) {
+    iso_utc_now(since, sizeof(since), minutes);
+  }
+  /* Ghep 2 dong (2 cam bien) cua cung 1 lan do thanh 1 dong */
+  const char *sql =
+    "SELECT device_id, boot_count, MIN(uptime_ms),"
+    " strftime('%d/%m %H:%M:%S', MIN(ts_pc), 'localtime'),"
+    " MAX(CASE WHEN sensor='si7021' THEN status END), MAX(CASE WHEN sensor='si7021' THEN temp_c END),"
+    " MAX(CASE WHEN sensor='dht22' THEN status END), MAX(CASE WHEN sensor='dht22' THEN temp_c END),"
+    " meas_seq, CAST(strftime('%s', MIN(ts_pc)) AS INTEGER)"
+    " FROM measurements WHERE ts_pc >= ? GROUP BY device_id, boot_count, meas_seq"
+    " ORDER BY device_id, boot_count, meas_seq";
+  sqlite3_stmt *st;
+  if (sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK) {
+    con_printf("Loi SQL: %s\n", sqlite3_errmsg(db));
+    return;
+  }
+  sqlite3_bind_text(st, 1, since, -1, SQLITE_TRANSIENT);
+
+  replay_t *v = NULL;
+  size_t n = 0, cap = 0;
+  int    run = 0;
+  int64_t last_ts = 0;
+  char   key[48], last_key[48] = "";
+  xcheck_t xc;
+  filter_t fa, fm;
+  int16_t  avg = XC_NO_TEMP, med = XC_NO_TEMP;
+  long both = 0, drop_si = 0, drop_dht = 0, use_dht = 0, use_si = 0, unsure = 0, none = 0;
+
+  while (sqlite3_step(st) == SQLITE_ROW) {
+    if (n == cap) {
+      cap = cap ? cap * 2 : 1024;
+      replay_t *w = (replay_t *)realloc(v, cap * sizeof(*v));
+      if (!w) {
+        break;
+      }
+      v = w;
+    }
+    /* Board khoi dong lai (hoac hai buoi do khac nhau) thi bat dau lai tu dau, giong tren board */
+    int64_t ts = sqlite3_column_int64(st, 9);
+    snprintf(key, sizeof(key), "%s/%d", sqlite3_column_text(st, 0), sqlite3_column_int(st, 1));
+    if (strcmp(key, last_key) != 0 || ts - last_ts > 3600 || last_ts - ts > 3600) {
+      strcpy(last_key, key);
+      run++;
+      xcheck_reset(&xc);
+      filter_reset(&fa);
+      filter_reset(&fm);
+      avg = med = XC_NO_TEMP;
+    }
+    last_ts = ts;
+    replay_t *r = &v[n++];
+    memset(r, 0, sizeof(*r));
+    col_text(st, 3, r->when, sizeof(r->when));
+    r->seq = (long)sqlite3_column_int64(st, 8);
+    r->run = run;
+    r->si_st  = sqlite3_column_type(st, 4) == SQLITE_NULL ? SENS_DISABLED : sqlite3_column_int(st, 4);
+    r->dht_st = sqlite3_column_type(st, 6) == SQLITE_NULL ? SENS_DISABLED : sqlite3_column_int(st, 6);
+    double a = sqlite3_column_double(st, 5) * 100.0, b = sqlite3_column_double(st, 7) * 100.0;
+    r->si_t  = (int16_t)(a < 0 ? a - 0.5 : a + 0.5);
+    r->dht_t = (int16_t)(b < 0 ? b - 0.5 : b + 0.5);
+
+    if (r->dht_st == SENS_OK) {
+      avg = (int16_t)filter_push(&fa, r->dht_t, FILTER_AVG, FILTER_MAX_N);
+      med = (int16_t)filter_push(&fm, r->dht_t, FILTER_MEDIAN, FILTER_MAX_N);
+    }
+    r->avg = avg;
+    r->med = med;
+
+    uint8_t s1 = (uint8_t)r->si_st, s2 = (uint8_t)r->dht_st;
+    r->use = xcheck_run(&xc, (uint32_t)sqlite3_column_int64(st, 2), &s1, r->si_t, &s2, r->dht_t);
+    r->use_t = xcheck_temp(&xc, r->si_t, r->dht_t);
+    r->dropped = s1 == SENS_MISMATCH ? XC_HTU21 : s2 == SENS_MISMATCH ? XC_DHT22 : XC_NONE;
+
+    if (r->dropped == XC_HTU21) drop_si++;
+    else if (r->dropped == XC_DHT22) drop_dht++;
+    else if (r->use == XC_HTU21 && s2 != SENS_OK) use_si++;
+    else if (r->use == XC_DHT22) use_dht++;
+    else if (r->use == XC_HTU21) both++;
+    else if (s1 == SENS_OK && s2 == SENS_OK) unsure++;
+    else none++;
+  }
+  sqlite3_finalize(st);
+
+  con_lock();
+  if (n == 0) {
+    printf("\n(Khong co so lieu trong khoang nay)\n");
+  } else {
+    long good = (long)n - unsure - none;
+    printf("\nChay lai kiem tra cheo tren %lu lan do da luu\n", (unsigned long)n);
+    printf("  Hai con khop nhau, dung HTU21       : %ld\n", both);
+    printf("  Loai vi lech han con kia            : HTU21 %ld | DHT22 %ld\n", drop_si, drop_dht);
+    printf("  Mot con loi hoac tat, dung con kia  : dung HTU21 %ld | dung DHT22 %ld\n", use_si, use_dht);
+    printf("  Lech nhau, chua biet con nao sai    : %ld\n", unsure);
+    printf("  Ca hai cung loi hoac tat            : %ld\n", none);
+    printf("  => Co nhiet do dung duoc            : %ld / %lu (%.1f %%)\n", good, (unsigned long)n,
+           100.0 * good / n);
+
+    /* Dot loi dai nhat: thay ro bo loc khong cuu duoc, kiem tra cheo cuu duoc */
+    size_t best = 0, len = 0;
+    for (size_t i = 0; i < n; ) {
+      size_t j = i;
+      while (j < n && v[j].dropped != XC_NONE && v[j].run == v[i].run) {
+        j++;
+      }
+      if (j - i > len) {
+        best = i;
+        len = j - i;
+      }
+      i = j > i ? j : i + 1;
+    }
+    if (len > 0) {
+      printf("\nDot loi dai nhat: %lu lan do lien tiep (DHT22 bao OK nhung so sai)\n", (unsigned long)len);
+      printf("%-14s %-6s %7s %7s | %8s %8s | %s\n", "Luc PC nhan", "Lan do", "HTU21", "DHT22",
+             "TB 8", "Tr.vi 8", "Kiem tra cheo");
+      size_t from = best >= 2 ? best - 2 : 0, to = best + len + 2 < n ? best + len + 2 : n;
+      for (size_t i = from; i < to; i++) {
+        if (v[i].run != v[best].run) {
+          continue;                          /* board da khoi dong lai -> khong con lien quan */
+        }
+        if (len > 10 && i == best + 9) {
+          printf("      ... (%lu dong giong vay)\n", (unsigned long)(len - 10));
+          i = best + len - 1;
+        }
+        print_replay_row(&v[i]);
+      }
+    }
+  }
+  con_unlock();
+  free(v);
+}

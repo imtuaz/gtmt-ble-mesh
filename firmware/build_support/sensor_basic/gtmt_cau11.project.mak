@@ -1407,6 +1407,13 @@ $(OUTPUT_DIR)/project/ble_adv.o: ble_adv.c
 CDEPS += $(OUTPUT_DIR)/project/ble_adv.d
 OBJS += $(OUTPUT_DIR)/project/ble_adv.o
 
+$(OUTPUT_DIR)/project/crosscheck.o: crosscheck.c
+	@$(POSIX_TOOL_PATH)echo 'Building crosscheck.c'
+	@$(POSIX_TOOL_PATH)mkdir -p $(@D)
+	$(ECHO)$(CC) $(CFLAGS) -c -o $@ crosscheck.c
+CDEPS += $(OUTPUT_DIR)/project/crosscheck.d
+OBJS += $(OUTPUT_DIR)/project/crosscheck.o
+
 $(OUTPUT_DIR)/project/dht22_drv.o: dht22_drv.c
 	@$(POSIX_TOOL_PATH)echo 'Building dht22_drv.c'
 	@$(POSIX_TOOL_PATH)mkdir -p $(@D)

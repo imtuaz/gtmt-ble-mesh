@@ -20,6 +20,7 @@ source:
 - {path: ble_adv.c}
 - {path: dht22_drv.c}
 - {path: filter.c}
+- {path: crosscheck.c}
 - {path: lcd_view.c}
 - {path: si7021_drv.c}
 - {path: uart_link.c}
@@ -32,6 +33,7 @@ include:
   - {path: ble_adv.h}
   - {path: dht22_drv.h}
   - {path: filter.h}
+  - {path: crosscheck.h}
   - {path: gtmt_proto.h}
   - {path: lcd_view.h}
   - {path: si7021_drv.h}

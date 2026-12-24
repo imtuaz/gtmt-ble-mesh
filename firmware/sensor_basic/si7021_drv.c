@@ -42,7 +42,7 @@
 #define RH_CONV_MS            25
 #define T_CONV_MS             12
 #define RETRY_STEP_MS         5
-#define MAX_READ_RETRY        6
+#define MAX_READ_RETRY        10   /* HTU21 do nhiet do 14 bit mat toi 50 ms: 12 + 10 x 5 = 62 ms */
 
 typedef enum { ST_IDLE, ST_RH_WAIT, ST_T_WAIT } si_state_t;
 

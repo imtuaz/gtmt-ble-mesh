@@ -42,6 +42,8 @@ int db_mark_synced(sqlite3 *db, const char *table, const int64_t *ids, int n);
 /* Truy van / thong ke, in thang ra man hinh */
 void db_print_recent(sqlite3 *db, const char *sensor, int minutes, int limit);
 void db_print_stats(sqlite3 *db, int minutes);
+/* Chay lai bo loc + kiem tra cheo (crosscheck.c) tren so lieu da luu. minutes = 0: tat ca */
+void db_replay_crosscheck(sqlite3 *db, int minutes);
 
 /* So ban ghi cua 1 thiet bi: tong, da dong bo, bi trung da bo qua */
 void db_counts(sqlite3 *db, const char *device_id, long *total, long *synced);

@@ -5,7 +5,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unit tests (compression + crypto)
+      - name: Unit tests (compression, crypto, sensor cross-check)
         shell: cmd
         working-directory: tests
         run: .\run_tests.bat

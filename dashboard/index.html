@@ -274,7 +274,7 @@
   const PAGE = 1000;
   const SENSORS = ['si7021', 'dht22'];
   const SENSOR_NAME = { si7021: 'HTU21 (I²C)', dht22: 'DHT22 (1-Wire)' };
-  const STATUS_NAME = ['OK', 'Tắt', 'Không trả lời', 'Timeout', 'Sai CRC', 'Ngoài dải', 'Bận'];
+  const STATUS_NAME = ['OK', 'Tắt', 'Không trả lời', 'Timeout', 'Sai CRC', 'Ngoài dải', 'Bận', 'Lệch hẳn con kia'];
 
   const store = {
     get(k) { try { return localStorage.getItem('gtmt.' + k) || ''; } catch { return ''; } },

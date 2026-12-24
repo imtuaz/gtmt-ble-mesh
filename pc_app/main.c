@@ -21,6 +21,7 @@
 #include "db.h"
 #include "cloud.h"
 #include "mesh.h"
+#include "crosscheck.h"
 #include "gtmt_mesh.h"
 
 #define UPLOAD_BATCH 50
@@ -47,6 +48,89 @@ static void print_sensor(const char *name, uint8_t st, int16_t t, uint16_t h)
   }
 }
 
+/* So goc cua lan do dang den (chi luong serial ghi) */
+static gtmt_raw_t   last_raw;
+static volatile int have_raw;
+
+static void on_raw(const gtmt_raw_t *r)
+{
+  last_raw = *r;
+  have_raw = 1;
+}
+
+static const char *sens_err(uint8_t st)
+{
+  static const char *n[] = { "", "da tat", "khong tra loi", "tra loi thieu", "sai CRC",
+                             "ngoai dai do", "dang ban", "lech han con kia" };
+  return st < 8 ? n[st] : "loi la";
+}
+
+/* "  28.71  40.1%   28.70" : so goc, roi so sau loc. Bi loai thi thay so sau loc bang LOAI */
+static void print_pair(uint8_t st, int16_t raw_t, uint16_t raw_rh, int16_t t)
+{
+  if (st == SENS_OK) {
+    printf(" %6.2f %5.1f%%  %6.2f", raw_t / 100.0, raw_rh / 100.0, t / 100.0);
+  } else if (st == SENS_MISMATCH) {
+    printf(" %6.2f %5.1f%%    LOAI", raw_t / 100.0, raw_rh / 100.0);
+  } else {
+    printf("     --     --     %s", st == SENS_DISABLED ? "TAT" : "LOI");
+  }
+}
+
+/* 1 dong: so goc | so sau loc | con duoc dung. Dong co loi thi to mau vang cho de thay */
+static void print_compare(const char *hhmmss, const gtmt_data_t *d, const gtmt_raw_t *r)
+{
+  static unsigned rows;
+  static gtmt_cfg_t shown;
+  gtmt_cfg_t c;
+  if (link_get_cfg(&c) && (rows % 15 == 0 || c.filter_mode != shown.filter_mode
+                           || c.filter_n != shown.filter_n)) {
+    static const char *fm[] = { "khong loc", "trung binh", "trung vi" };
+    shown = c;
+    printf("\nBo loc: %s", fm[c.filter_mode <= 2 ? c.filter_mode : 0]);
+    if (c.filter_mode) {
+      printf(" %u mau", c.filter_n);
+    }
+    printf("\nGio       Lan  |  HTU21 goc     sau loc |  DHT22 goc     sau loc | DUNG\n");
+    rows = 0;
+  }
+  rows++;
+
+  HANDLE con = GetStdHandle(STD_OUTPUT_HANDLE);
+  CONSOLE_SCREEN_BUFFER_INFO info;
+  int mau = GetConsoleScreenBufferInfo(con, &info);
+  int loi = (d->si_status > SENS_DISABLED) || (d->dht_status > SENS_DISABLED) || r->use == XC_NONE;
+  if (mau && loi) {
+    SetConsoleTextAttribute(con, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+  }
+
+  printf("%-8.8s %4lu  |", hhmmss, (unsigned long)d->meas_seq);
+  print_pair(d->si_status, r->si_t, r->si_rh, d->si_t);
+  printf(" |");
+  print_pair(d->dht_status, r->dht_t, r->dht_rh, d->dht_t);
+  if (r->use == XC_NONE) {
+    printf(" |   --");
+    if (d->si_status == SENS_OK && d->dht_status == SENS_OK) {
+      printf("  hai con lech nhau, chua biet con nao sai");
+    }
+  } else {
+    printf(" | %6.2f %s", r->use_t / 100.0, r->use == XC_HTU21 ? "HTU21" : "DHT22");
+    if (r->use == XC_DHT22) {
+      printf(" (bu %+.2f)", r->offset / 100.0);
+    }
+  }
+  if (d->si_status > SENS_DISABLED) {
+    printf("  HTU21 %s", sens_err(d->si_status));
+  }
+  if (d->dht_status > SENS_DISABLED) {
+    printf("  DHT22 %s", sens_err(d->dht_status));
+  }
+  if (mau && loi) {
+    SetConsoleTextAttribute(con, info.wAttributes);
+  }
+  printf("\n");
+}
+
 static void on_data(const char *dev, const gtmt_data_t *d)
 {
   char ts[40];
@@ -60,10 +144,14 @@ static void on_data(const char *dev, const gtmt_data_t *d)
     char lt[40];
     local_time_str(lt, sizeof(lt));
     con_lock();
-    printf("[%s] #%lu", lt + 11, (unsigned long)d->meas_seq);
-    print_sensor("HTU21", d->si_status, d->si_t, d->si_rh);
-    print_sensor("DHT22", d->dht_status, d->dht_t, d->dht_rh);
-    printf("\n");
+    if (have_raw && last_raw.meas_seq == d->meas_seq) {
+      print_compare(lt + 11, d, &last_raw);     /* firmware moi: co ca so goc */
+    } else {
+      printf("[%s] #%lu", lt + 11, (unsigned long)d->meas_seq);
+      print_sensor("HTU21", d->si_status, d->si_t, d->si_rh);
+      print_sensor("DHT22", d->dht_status, d->dht_t, d->dht_rh);
+      printf("\n");
+    }
     fflush(stdout);
     con_unlock();
   }
@@ -260,6 +348,15 @@ static void show_status(void)
              total, synced, total - synced,
              cloud_enabled() ? "bat" : "TAT", (long)up_ok_total, (long)up_fail_streak,
              (long)up_backoff_s);
+  if (have_raw) {
+    gtmt_raw_t r = last_raw;
+    if (r.use == XC_NONE) {
+      con_printf("  Kiem tra cheo : chua co nhiet do tin duoc\n");
+    } else {
+      con_printf("  Kiem tra cheo : dang dung %s, %.2f C | HTU21 thuong lech DHT22 %+.2f C\n",
+                 r.use == XC_HTU21 ? "HTU21" : "DHT22", r.use_t / 100.0, r.offset / 100.0);
+    }
+  }
 }
 
 static void check_consistency(void)
@@ -321,6 +418,8 @@ static void menu(void)
                "15. [Mesh] Trang thai, PDR, do tre, nen\n"
                "16. [Mesh] Doi so mau gop N / so lan phat lai nettx\n"
                "17. [Mesh] Reset bo dem tren moi node\n"
+               "--- Hai cam bien kiem tra lan nhau ---\n"
+               "18. Chay lai tren so lieu da luu (khong can board)\n"
                " 0. Thoat\n"
                "Chon: ", live_view ? "BAT" : "TAT");
     if (read_line(b, sizeof(b)) != 0) {
@@ -420,6 +519,10 @@ static void menu(void)
         mesh_ctrl(0, GTMT_CTRL_KEEP, GTMT_CTRL_RESET_CNT);
         mesh_reset_local();
         break;
+      case 18:
+        db_replay_crosscheck(db_rx, (int)ask_num("Trong bao nhieu phut gan nhat (0 = tat ca)",
+                                                 0, 60 * 24 * 365));
+        break;
       default:
         con_printf("Lua chon khong hop le.\n");
     }
@@ -445,7 +548,8 @@ int main(int argc, char **argv)
   cloud_init(ini.supabase_url, ini.supabase_key, ini.supabase_email, ini.supabase_password);
 
   mesh_init(db_rx, ini.l3_key, ini.mesh_csv);
-  link_callbacks_t cb = { on_data, on_cfg, on_state, mesh_on_data, mesh_on_stats, mesh_on_info };
+  link_callbacks_t cb = { on_data, on_cfg, on_state, mesh_on_data, mesh_on_stats, mesh_on_info,
+                          on_raw };
   link_start(ini.com_port, ini.baud, &cb);
   HANDLE up = CreateThread(NULL, 0, uploader_thread, NULL, 0, NULL);
 

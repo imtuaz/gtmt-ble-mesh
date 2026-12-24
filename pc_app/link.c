@@ -181,6 +181,14 @@ static void handle_frame(const proto_parser_t *p)
       }
       break;
 
+    case CMD_RAW:
+      if (p->len == RAW_WIRE_SIZE && cbs.on_raw) {
+        gtmt_raw_t r;
+        raw_decode(p->payload, &r);
+        cbs.on_raw(&r);
+      }
+      break;
+
     case CMD_ACK:
     case CMD_NACK:
       if (p->len >= 2) {

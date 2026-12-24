@@ -14,7 +14,7 @@ if not exist sqlite3.o (
   gcc -O2 -c sqlite3.c -o sqlite3.o -DSQLITE_THREADSAFE=1 || exit /b 1
 )
 
-gcc -O2 -Wall -Wextra -std=c11 main.c link.c db.c cloud.c util.c mesh.c gtmt_codec.c gtmt_crypto.c sqlite3.o ^
+gcc -O2 -Wall -Wextra -std=c11 main.c link.c db.c cloud.c util.c mesh.c gtmt_codec.c gtmt_crypto.c crosscheck.c filter.c sqlite3.o ^
     -o gtmt_pc.exe -lwinhttp || exit /b 1
 
 echo Build xong: gtmt_pc.exe

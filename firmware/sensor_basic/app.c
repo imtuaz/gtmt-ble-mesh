@@ -3,7 +3,8 @@
  *
  * Luong du lieu:
  *   sleeptimer (chu ky do) --co--> bat dau do Si7021 (khong chan) + doc DHT22 (~5 ms)
- *   --> Si7021 xong --> loc --> [UART: CMD_DATA] [BLE: cap nhat goi quang ba] [LCD]
+ *   --> Si7021 xong --> hai con kiem tra lan nhau --> loc
+ *   --> [UART: CMD_RAW + CMD_DATA] [BLE: cap nhat goi quang ba] [LCD]
  *
  * Nguyen tac: callback cua timer (chay trong ngat) CHI dat co; moi xu ly nam trong
  * app_process_action() -> khong co ham nao chan vong lap chinh lau.
@@ -22,6 +23,7 @@
 #include "app_config.h"
 #include "si7021_drv.h"
 #include "dht22_drv.h"
+#include "crosscheck.h"
 #include "filter.h"
 #include "uart_link.h"
 #include "ble_adv.h"
@@ -47,6 +49,8 @@ static gtmt_data_t cur;        /* phep do dang thuc hien */
 static gtmt_data_t last;       /* ket qua da loc gan nhat */
 static bool        have_last;
 static filter_t    f_si_t, f_si_h, f_dht_t, f_dht_h;
+static xcheck_t    xc;         /* hai cam bien kiem tra lan nhau */
+static gtmt_raw_t  raw;        /* so goc cua lan do vua xong     */
 static uint64_t    last_pc_tick;
 static bool        pc_online;
 static bool        lcd_dirty;
@@ -93,6 +97,8 @@ static void render_lcd(void)
     .name = dev_name,
     .cfg = &g_cfg,
     .data = have_last ? &last : NULL,
+    .use = raw.use,
+    .use_t = raw.use_t,
     .pc_online = pc_online,
     .err_si = si7021_error_count(),
     .err_dht = dht22_error_count(),
@@ -221,6 +227,23 @@ static void finish_measurement(void)
 {
   uint8_t mode = g_cfg.filter_mode, n = g_cfg.filter_n;
 
+  /* Giu so goc de gui kem, PC dat canh so sau loc */
+  raw.si_t = cur.si_t;
+  raw.si_rh = cur.si_rh;
+  raw.dht_t = cur.dht_t;
+  raw.dht_rh = cur.dht_rh;
+
+  /* Hai con kiem tra lan nhau TRUOC khi loc: so sai khong duoc lot vao bo dem cua bo loc */
+  raw.use = xcheck_run(&xc, cur.uptime_ms, &cur.si_status, cur.si_t, &cur.dht_status, cur.dht_t);
+  if (cur.si_status == SENS_MISMATCH) {
+    cur.si_t = 0;
+    cur.si_rh = 0;
+  }
+  if (cur.dht_status == SENS_MISMATCH) {
+    cur.dht_t = 0;
+    cur.dht_rh = 0;
+  }
+
   if (cur.si_status == SENS_OK) {
     cur.si_t  = (int16_t)filter_push(&f_si_t, cur.si_t, mode, n);
     cur.si_rh = (uint16_t)filter_push(&f_si_h, cur.si_rh, mode, n);
@@ -230,15 +253,20 @@ static void finish_measurement(void)
     cur.dht_rh = (uint16_t)filter_push(&f_dht_h, cur.dht_rh, mode, n);
   }
   cur.meas_seq = ++meas_seq;
+  raw.meas_seq = meas_seq;
+  raw.use_t = xcheck_temp(&xc, cur.si_t, cur.dht_t);
+  raw.offset = xcheck_offset(&xc);
 
   last = cur;
   have_last = true;
   measuring = false;
 
-  /* 1. Gui len PC */
+  /* 1. Gui len PC: so goc truoc, so da loc sau */
   uint8_t p[DATA_WIRE_SIZE];
+  raw_encode(&raw, p);
+  uart_link_send(CMD_RAW, p, RAW_WIRE_SIZE);
   data_encode(&last, p);
-  uart_link_send(CMD_DATA, p, sizeof(p));
+  uart_link_send(CMD_DATA, p, DATA_WIRE_SIZE);
 
   /* 2. Cap nhat goi quang ba */
   if (ble_adv_ready()) {
@@ -267,6 +295,7 @@ void app_init(void)
   lcd_view_init();
   uart_link_init(on_frame);
   reset_filters();
+  xcheck_reset(&xc);
 
   restart_meas_timer();
   sl_sleeptimer_start_periodic_timer_ms(&tick_timer, 1000, tick_timer_cb, NULL, 0, 0);

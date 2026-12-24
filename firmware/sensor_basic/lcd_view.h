@@ -11,6 +11,8 @@ typedef struct {
   const char        *name;      /* ten thiet bi, vd "GTMT-1A2B" */
   const gtmt_cfg_t  *cfg;
   const gtmt_data_t *data;      /* du lieu da loc gan nhat (NULL neu chua co) */
+  uint8_t            use;       /* con duoc dung sau khi kiem tra cheo (XC_...) */
+  int16_t            use_t;     /* nhiet do chot lai, x100 do C */
   int                pc_online; /* 1 neu PC con gui PING */
   uint32_t           err_si, err_dht, err_uart;
 } lcd_model_t;
